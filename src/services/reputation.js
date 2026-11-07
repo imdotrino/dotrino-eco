@@ -10,7 +10,9 @@ import { getIdentity, getMyPubkey } from './identity'
 let _rep = null
 /** @type {Map<string, { v: number, exp: number }>} */
 const cache = new Map() // pk → { v, exp }
-const CACHE_MS = 30_000
+// 5 min: el sondeo de geo es de 60 s y `warmRep` corre en cada vuelta; con 30 s se recalculaba
+// la reputación de todos los autores cada minuto, cada uno con varias idas a la bóveda.
+const CACHE_MS = 5 * 60_000
 
 /** @returns {Promise<import('@dotrino/reputation').VaultReputation | null>} */
 async function getRep () {
@@ -24,18 +26,33 @@ async function getRep () {
 /** Instancia compartida de reputación (para el provider de <dotrino-profile>). */
 export async function getReputation () { return getRep() }
 
+/** @type {Map<string, Promise<number>>} */
+const pending = new Map() // pk → cálculo en vuelo
+
 /**
  * reputación(pk) ∈ [0,1] ponderada por mi web-of-trust. 0 si desconocido.
+ *
+ * Cada cálculo cuesta varias idas a la bóveda (`myMembership` + un `getRatingsForSubject`
+ * por emisor) y una al registro, así que el que está en vuelo se comparte: `warmRep` y
+ * `rebuild()` preguntan por el mismo autor a la vez, y con la caché fría cada pregunta
+ * repetía el cálculo entero.
  * @param {string | null | undefined} pk
  * @returns {Promise<number>}
  */
-export async function repOf (pk) {
-  if (!pk) return 0
-  const myPk = getMyPubkey()
-  if (pk === myPk) return 1
-  const now = Date.now()
+export function repOf (pk) {
+  if (!pk) return Promise.resolve(0)
+  if (pk === getMyPubkey()) return Promise.resolve(1)
   const c = cache.get(pk)
-  if (c && c.exp > now) return c.v
+  if (c && c.exp > Date.now()) return Promise.resolve(c.v)
+  const inFlight = pending.get(pk)
+  if (inFlight) return inFlight
+  const p = computeRep(pk).finally(() => pending.delete(pk))
+  pending.set(pk, p)
+  return p
+}
+
+/** @param {string} pk @returns {Promise<number>} */
+async function computeRep (pk) {
   let v = 0
   try {
     const rep = await getRep()
@@ -44,7 +61,7 @@ export async function repOf (pk) {
       if (r && r.score != null) v = r.score
     }
   } catch (_) { /* best-effort */ }
-  cache.set(pk, { v, exp: now + CACHE_MS })
+  cache.set(pk, { v, exp: Date.now() + CACHE_MS })
   return v
 }
 

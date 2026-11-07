@@ -10,9 +10,23 @@ let identity = null
 /** @type {string | null} */
 let myPubkey = null
 
+/** @type {Promise<Identity | null> | null} */
+let connecting = null
+
+/**
+ * Una sola conexión a la vez: `rebuild()` pide la identidad desde cada eco en paralelo, y
+ * sin esto cada llamada que llegaba antes de que resolviera la primera abría su propio
+ * `connect()` + `profileActa()` contra la bóveda.
+ * @returns {Promise<Identity | null>}
+ */
+export function initIdentity () {
+  if (identity) return Promise.resolve(identity)
+  if (!connecting) connecting = connectIdentity().finally(() => { connecting = null })
+  return connecting
+}
+
 /** @returns {Promise<Identity | null>} */
-export async function initIdentity () {
-  if (identity) return identity
+async function connectIdentity () {
   try {
     identity = await Identity.connect()
     // MI IDENTIDAD ES EL `profileId`, no la llave de ESTE aparato.
@@ -107,14 +121,24 @@ export async function getPublicKeyJwk () {
 // afinidad(pk) ∈ [0,1]: cuánto interactuaste con el autor. Se calcula SÓLO en el
 // cliente (el server nunca ve tu grafo). Combina: es contacto, rating que vos le
 // diste, y un contador de interacciones que lleva el feedStore (reps/replies).
-/** @type {{ v: Set<string> | null, exp: number }} */
-const contactsCache = { v: null, exp: 0 }
+/** @type {{ v: Set<string> | null, exp: number, pending: Promise<Set<string>> | null }} */
+const contactsCache = { v: null, exp: 0, pending: null }
 const CONTACTS_MS = 60_000
 
+/**
+ * Los contactos, cacheados 60 s. La lectura en vuelo se comparte: `rebuild()` pregunta por
+ * cada eco a la vez, y con la caché fría cada pregunta lanzaba su propio `listContacts`.
+ * @returns {Promise<Set<string>>}
+ */
+function getContactPubkeys () {
+  if (contactsCache.v && contactsCache.exp > Date.now()) return Promise.resolve(contactsCache.v)
+  if (!contactsCache.pending) contactsCache.pending = fetchContactPubkeys().finally(() => { contactsCache.pending = null })
+  return contactsCache.pending
+}
+
 /** @returns {Promise<Set<string>>} */
-async function getContactPubkeys () {
+async function fetchContactPubkeys () {
   const now = Date.now()
-  if (contactsCache.v && contactsCache.exp > now) return contactsCache.v
   const id = await getIdentity()
   /** @type {Set<string>} */
   let set = new Set()
@@ -137,6 +161,35 @@ export async function isContact (pk) {
   return (await getContactPubkeys()).has(pk)
 }
 
+/** @type {Map<string, { v: number | null, exp: number } | Promise<number | null>>} */
+const ratingCache = new Map() // pk → mi calificación (o la lectura en vuelo)
+const RATING_MS = 60_000
+
+/**
+ * La calificación que YO le di a `pk`, cacheada 60 s. Antes se le preguntaba a la bóveda
+ * en cada `rebuild()` y por cada eco (no por autor), sin caché.
+ * @param {string} pk
+ * @returns {Promise<number | null>}
+ */
+function myRatingOf (pk) {
+  const c = ratingCache.get(pk)
+  if (c instanceof Promise) return c
+  if (c && c.exp > Date.now()) return Promise.resolve(c.v)
+  const p = (async () => {
+    /** @type {number | null} */
+    let v = null
+    try {
+      const id = await getIdentity()
+      const r = await id?.getRatingsForSubject?.(pk)
+      if (r?.mine && typeof r.mine.rating === 'number') v = r.mine.rating
+    } catch (_) { /* best-effort */ }
+    ratingCache.set(pk, { v, exp: Date.now() + RATING_MS })
+    return v
+  })()
+  ratingCache.set(pk, p)
+  return p
+}
+
 /**
  * Afinidad subjetiva con un autor.
  * @param {string} pk pubkey
@@ -149,11 +202,8 @@ export async function affinityOf (pk, interactions = 0, reactionNet = 0) {
   if (pk === myPubkey) return 1
   let a = 0
   if (await isContact(pk)) a += 0.5
-  try {
-    const id = await getIdentity()
-    const r = await id?.getRatingsForSubject?.(pk)
-    if (r?.mine && typeof r.mine.rating === 'number') a += (r.mine.rating / 5) * 0.3
-  } catch (_) { /* best-effort */ }
+  const mine = await myRatingOf(pk)
+  if (typeof mine === 'number') a += (mine / 5) * 0.3
   // saturación suave por interacciones: 0..0.2
   a += 0.2 * (1 - Math.exp(-interactions / 3))
   // like/dislike: pequeño nudge por reacción, acotado a ±0.2

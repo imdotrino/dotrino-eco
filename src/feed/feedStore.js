@@ -518,13 +518,28 @@ export const useFeed = defineStore('feed', {
       const kept = (e) => survives(e, { now, liked: this.myReaction[e.id] === 'like', opened: this.opened[e.id] })
       const others = [...this.posts.values()].filter((e) => kept(e) && e.author !== this.myPubkey && !this.muted[e.author])
       const mine = [...this.posts.values()].filter((e) => e.author === this.myPubkey && survives(e, { now, opened: this.opened[e.id] }))
+      // Señales por AUTOR, una vez cada uno: nombre, afinidad y reputación preguntan a la
+      // bóveda, y antes se pedían por cada eco (veinte ecos de un autor, veinte veces).
+      /** @type {Map<string, Promise<{ name: string | null, affinity: number, reputation: number }>>} */
+      const byAuthor = new Map()
+      /** @param {string} pk */
+      const authorCtx = (pk) => {
+        let p = byAuthor.get(pk)
+        if (!p) {
+          p = Promise.all([
+            nameOf(pk),
+            affinityOf(pk, this.interactions.get(pk) || 0, this.reactions[pk] || 0),
+            repOf(pk)
+          ]).then(([name, affinity, reputation]) => ({ name, affinity, reputation }))
+          byAuthor.set(pk, p)
+        }
+        return p
+      }
       // enriquecer con señales de ctx
       const items = await Promise.all(others.map(async (eco) => ({
         eco,
         ctx: {
-          name: await nameOf(eco.author),
-          affinity: await affinityOf(eco.author, this.interactions.get(eco.author) || 0, this.reactions[eco.author] || 0),
-          reputation: await repOf(eco.author),
+          ...(await authorCtx(eco.author)),
           reaction: this.myReaction[eco.id] || null,
           keep: this.myReaction[eco.id] === 'like',
           opened: !!this.opened[eco.id],
