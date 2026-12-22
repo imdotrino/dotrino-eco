@@ -5,6 +5,7 @@
 import { createGeoClient } from '@dotrino/geo'
 import { signData, getPublicKeyJwk, getEncryptionPubkey } from './identity'
 import { TTL_24H } from '../feed/constants.js'
+import { beaconOf } from '../feed/beacon.js'
 
 /** @import { GeoClient, QueryRadiusInput, Pin } from '@dotrino/geo' */
 /** @import { Eco } from '../types.js' */
@@ -39,24 +40,12 @@ export function getGeo () {
  * @param {number} ttlMs     vida restante hasta expiresAt (cap del server)
  */
 export async function publishEco (eco, lat, lng, ttlMs = TTL_24H) {
-  const g = getGeo()
-  // El payload se firma vía postMessage al vault (structured clone): aplanar a
-  // objeto plano para no pasarle Proxies reactivos de Vue (DataCloneError).
-  const payload = JSON.parse(JSON.stringify(eco))
   // Mi llave de cifrado va en el beacon, que está firmado: es lo que permite que me
   // respondan sin que el proxio lea la respuesta (CONVENCIONES §4.1). Es una clave
   // PÚBLICA; no revela nada. Si el vault no está, el beacon sigue siendo válido.
-  try {
-    const encPub = await getEncryptionPubkey()
-    if (encPub) payload.encPub = encPub
-  } catch { /* sin llave: quien responda verá que no se puede sellar */ }
-  return g.publishPin({
-    lat,
-    lng,
-    payload,
-    tags: payload.tags || [],
-    ttlMs
-  })
+  let encPub = null
+  try { encPub = await getEncryptionPubkey() } catch { /* sin llave: quien responda verá que no se puede sellar */ }
+  return getGeo().publishPin(beaconOf(eco, lat, lng, ttlMs, encPub))
 }
 
 /** Retira mi beacon (deja de descubrirse; mi copia local queda). */

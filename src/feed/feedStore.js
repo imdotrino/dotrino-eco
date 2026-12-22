@@ -20,6 +20,7 @@ import { repOf, isEndorsed, warmRep } from '../services/reputation'
 import { rankFeed, isAlive, survives, PRESETS } from './ranking'
 import { canonical } from './canonical'
 import { TTL_24H } from './constants'
+import { coarsePosition } from '../coarse.js'
 import { attachImage, publishPublicCopy, pinPublic, mediaOf } from '../services/publicEco'
 import { getClient as getProxyClient } from '../services/proxy'
 import { setLocalMedia } from '../services/media-app'
@@ -136,7 +137,9 @@ export const useFeed = defineStore('feed', {
       /** @param {GeolocationPosition} p */
       const onPos = (p) => {
         const first = !this.pos
-        this.pos = { lat: p.coords.latitude, lng: p.coords.longitude }
+        // La ZONA (~1 km) y no el punto: lo exacto no pasa de esta línea, ni al publicar ni
+        // al preguntar qué hay cerca.
+        this.pos = coarsePosition(p.coords.latitude, p.coords.longitude)
         this.geoError = null
         this.locating = false
         if (first) this.startPolling()   // dispara discoverNow dentro
