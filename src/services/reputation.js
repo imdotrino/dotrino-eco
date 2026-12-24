@@ -23,7 +23,10 @@ async function getRep () {
   return _rep
 }
 
-/** Instancia compartida de reputación (para el provider de <dotrino-profile>). */
+/**
+ * Instancia compartida de reputación (para el provider de <dotrino-profile>).
+ * @returns {Promise<import('@dotrino/reputation').VaultReputation | null>}
+ */
 export async function getReputation () { return getRep() }
 
 /** @type {Map<string, Promise<number>>} */
@@ -87,7 +90,10 @@ export async function isEndorsed (pk, threshold = 0.15) {
   return (await repOf(pk)) >= threshold
 }
 
-/** @param {string[]} pks */
+/**
+ * @param {string[]} pks
+ * @returns {Promise<void>}
+ */
 export async function warmRep (pks) {
   await Promise.all([...new Set(pks)].filter(Boolean).map(repOf))
 }

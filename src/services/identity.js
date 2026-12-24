@@ -52,6 +52,7 @@ export async function getIdentity () {
 
 /** @returns {string | null} */
 export function getMyPubkey () { return myPubkey }
+/** @returns {boolean} */
 export function isReady () { return identity !== null && !!myPubkey }
 
 // --- nombre legible desde el vault (nunca un placeholder) ---

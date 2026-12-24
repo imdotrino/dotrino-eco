@@ -71,6 +71,7 @@ export function expiresAtOf (eco) {
  * ¿Sigue vivo en la red? (para filtrar; el archivo local igual lo guarda)
  * @param {Pick<Eco, 'createdAt' | 'expiresAt'>} eco
  * @param {number} now
+ * @returns {boolean}
  */
 export function isAlive (eco, now) {
   return expiresAtOf(eco) > now

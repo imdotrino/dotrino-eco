@@ -19,13 +19,14 @@ import {
 import { repOf, isEndorsed, warmRep } from '../services/reputation'
 import { rankFeed, isAlive, survives, PRESETS } from './ranking'
 import { canonical } from './canonical'
+import { causeOf } from './notices'
 import { TTL_24H } from './constants'
 import { coarsePosition } from '../coarse.js'
 import { attachImage, publishPublicCopy, pinPublic, mediaOf } from '../services/publicEco'
 import { getClient as getProxyClient } from '../services/proxy'
 import { setLocalMedia } from '../services/media-app'
 import { fetchPublic } from '@dotrino/content-client/public'
-/** @import { Eco, FeedItem, ArchivedPtr, PublicRef, InboxItem, Notif, ProxyEvent, ImageInput, Media } from '../types.js' */
+/** @import { Eco, FeedItem, ArchivedPtr, PublicRef, InboxItem, Notif, ProxyEvent, ImageInput, Media, NodeNotice } from '../types.js' */
 /** @import { Pin } from '@dotrino/geo' */
 
 /**
@@ -74,7 +75,7 @@ export const useFeed = defineStore('feed', {
     // vean: el índice vive en el store, los bytes en el node. Sin node no existe y
     // el eco sale solo con texto, como siempre.
     publicRefs: /** @type {PublicRef[]} */ ([]),           // punteros { ecoId, cid, owner, mediaCid, expiresAt }
-    nodeError: /** @type {string | null} */ (null),          // lo último que falló al guardar, para decirlo
+    nodeError: /** @type {NodeNotice | null} */ (null),      // lo último que falló al guardar; el texto, en notices.js
     interactions: /** @type {Map<string, number>} */ (new Map()),  // authorPk → nº interacciones (afinidad)
     reactions: /** @type {Record<string, number>} */ ({}),            // authorPk → net likes(+1)/dislikes(-1) (persistente)
     myReaction: /** @type {Record<string, 'like' | 'dislike'>} */ ({}),           // ecoId → 'like' | 'dislike' (persistente, para el highlight)
@@ -248,13 +249,13 @@ export const useFeed = defineStore('feed', {
         if (image) {
           const cc = await getContent()
           if (!cc) {
-            this.nodeError = 'no tienes ninguna máquina tuya encendida: el eco sale sin la imagen'
+            this.nodeError = { kind: 'image-no-node', cause: null }
           } else {
             try {
               media = await attachImage({ cc, image, ttlMs: TTL_24H })
               if (media) setLocalMedia(media.cid, image.bytes, media.mime)
             } catch (e) {
-              this.nodeError = `no se pudo subir la imagen (${errMsg(e)}): el eco sale sin ella`
+              this.nodeError = { kind: 'image-failed', cause: causeOf(e) }
             }
           }
         }
@@ -289,9 +290,9 @@ export const useFeed = defineStore('feed', {
         // La cadena NO se guarda aquí a propósito: es la misma para todos tus ecos y
         // pesa más que el eco. Quien verifique la pide una vez por identidad (ahí entra
         // `chainUrl` del génesis) y la cachea.
-        const firma = await signData(canonical(eco))
-        eco.sig = firma?.signature || null
-        if (firma?.publickey) eco.signer = firma.publickey
+        const signed = await signData(canonical(eco))
+        eco.sig = signed?.signature || null
+        if (signed?.publickey) eco.signer = signed.publickey
         // La COPIA PÚBLICA en mi node (si lo hay): es lo que abre mi enlace en manos de
         // otro, con la vida del beacon. Va ANTES del beacon para que el beacon lleve la
         // referencia (`pub`, fuera de lo firmado: el cid es el hash del eco ya firmado) y
@@ -307,7 +308,7 @@ export const useFeed = defineStore('feed', {
             if (keep ?? this.keepNext) await pinPublic({ cc, eco, ref })
           }
         } catch (e) {
-          this.nodeError = `el eco sale, pero sin copia pública (${errMsg(e)})`
+          this.nodeError = { kind: 'public-copy-failed', cause: causeOf(e) }
         }
         await saveMine(eco)
         this.posts.set(eco.id, eco)
@@ -334,10 +335,10 @@ export const useFeed = defineStore('feed', {
               const entry = await saveArchived({ ecoId: eco.id, cid: ref.cid, key: ref.key, owner: ref.owner })
               this.archived = [{ ...entry, ecoId: eco.id, cid: ref.cid, key: ref.key, owner: ref.owner }, ...this.archived]
             } else {
-              this.nodeError = 'no tienes ninguna máquina tuya encendida: el eco se publicó, pero no se guardó'
+              this.nodeError = { kind: 'keep-no-node', cause: null }
             }
           } catch (e) {
-            this.nodeError = `el eco se publicó, pero no se pudo guardar en tu máquina (${errMsg(e)})`
+            this.nodeError = { kind: 'keep-failed', cause: causeOf(e) }
           }
         }
         await this.rebuild()
@@ -378,12 +379,12 @@ export const useFeed = defineStore('feed', {
       if (this.archivedById[eco.id]) return true
       try {
         const ref = await archiveEco(eco)
-        if (!ref) { this.nodeError = 'no hay ningún node tuyo encendido'; return false }
+        if (!ref) { this.nodeError = { kind: 'no-node', cause: null }; return false }
         const entry = await saveArchived({ ecoId: eco.id, cid: ref.cid, key: ref.key, owner: ref.owner })
         this.archived = [{ ...entry, ecoId: eco.id, cid: ref.cid, key: ref.key, owner: ref.owner }, ...this.archived]
         return true
       } catch (e) {
-        this.nodeError = errMsg(e)
+        this.nodeError = { kind: 'keep-failed', cause: causeOf(e) }
         return false
       }
     },
@@ -437,8 +438,8 @@ export const useFeed = defineStore('feed', {
         return eco
       } catch (e) {
         this.nodeError = /** @type {{ code?: string } | null} */ (e)?.code === 'no-node'
-          ? 'la máquina de esa persona no está encendida ahora mismo: inténtalo más tarde'
-          : `no se pudo abrir ese enlace (${errMsg(e)})`
+          ? { kind: 'owner-offline', cause: null }
+          : { kind: 'link-failed', cause: causeOf(e) }
         return null
       }
     },
@@ -465,9 +466,9 @@ export const useFeed = defineStore('feed', {
       const res = await fetchPublic({ client, owner: r.owner, cid: r.cid, full: true })
       let bytes = res.bytes
       if (!bytes && res.url) bytes = new Uint8Array(await (await fetch(res.url)).arrayBuffer())
-      if (!bytes) throw Object.assign(new Error('sin contenido'), { code: 'empty' })
+      if (!bytes) throw Object.assign(new Error('no content'), { code: 'empty' })
       const eco = JSON.parse(new TextDecoder().decode(bytes))
-      if (!eco?.id || !eco.author) throw Object.assign(new Error('eso no es un eco'), { code: 'bad-eco' })
+      if (!eco?.id || !eco.author) throw Object.assign(new Error('not an eco'), { code: 'bad-eco' })
       if (eco.media && !mediaOf(eco)) eco.media = null
       return eco
     },
@@ -770,8 +771,9 @@ function pinToEco (pin) {
 }
 
 /**
- * El mensaje de un error para decírselo a la persona.
+ * El mensaje de un error, para el log.
  * @param {unknown} e
+ * @returns {string}
  */
 function errMsg (e) {
   return e instanceof Error ? e.message : String(e)

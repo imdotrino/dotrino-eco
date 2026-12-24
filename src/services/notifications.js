@@ -43,11 +43,17 @@ export function getNotifications () {
   return _ctrl
 }
 
-// ¿Avisar de este tipo de evento? (gatea la bandeja in-app del feedStore).
-/** @param {string | undefined} type */
+/**
+ * ¿Avisar de este tipo de evento? (gatea la bandeja in-app del feedStore).
+ * @param {string | undefined} type
+ * @returns {boolean}
+ */
 export function shouldNotifyType (type) { return getNotifications().shouldNotify(type) }
 
-// Re-registra la push subscription tras identify (endpoints rotan). Silencioso.
+/**
+ * Re-registra la push subscription tras identify (endpoints rotan). Silencioso.
+ * @returns {Promise<void>}
+ */
 export function ensurePushSubscribed () {
   const p = getNotifications().push
   return p ? p.ensureSubscribed() : Promise.resolve()

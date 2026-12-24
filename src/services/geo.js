@@ -7,7 +7,7 @@ import { signData, getPublicKeyJwk, getEncryptionPubkey } from './identity'
 import { TTL_24H } from '../feed/constants.js'
 import { beaconOf } from '../feed/beacon.js'
 
-/** @import { GeoClient, QueryRadiusInput, Pin } from '@dotrino/geo' */
+/** @import { GeoClient, QueryRadiusInput, Pin, PublishPinResult } from '@dotrino/geo' */
 /** @import { Eco } from '../types.js' */
 
 /** @type {GeoClient | null} */
@@ -38,6 +38,7 @@ export function getGeo () {
  * @param {number} lat
  * @param {number} lng
  * @param {number} ttlMs     vida restante hasta expiresAt (cap del server)
+ * @returns {Promise<PublishPinResult>}
  */
 export async function publishEco (eco, lat, lng, ttlMs = TTL_24H) {
   // Mi llave de cifrado va en el beacon, que está firmado: es lo que permite que me
@@ -48,7 +49,10 @@ export async function publishEco (eco, lat, lng, ttlMs = TTL_24H) {
   return getGeo().publishPin(beaconOf(eco, lat, lng, ttlMs, encPub))
 }
 
-/** Retira mi beacon (deja de descubrirse; mi copia local queda). */
+/**
+ * Retira mi beacon (deja de descubrirse; mi copia local queda).
+ * @returns {Promise<{ ok: true }>}
+ */
 export async function removeEco () {
   return getGeo().removePin()
 }

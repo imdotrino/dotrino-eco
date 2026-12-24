@@ -58,7 +58,10 @@ export async function saveEco (eco) {
   return true
 }
 
-/** @param {Eco} eco */
+/**
+ * @param {Eco} eco
+ * @returns {Promise<void>}
+ */
 export async function saveMine (eco) {
   const s = await getStore()
   await s.appendMessage(MINE, plain({ kind: 'eco', eco }))
@@ -90,6 +93,7 @@ export async function loadAllEcos () {
 /**
  * Anota que este eco quedó guardado en mi node, y con qué referencia.
  * @param {{ ecoId: string, cid: string, key?: string|null, owner?: string|null, createdAt?: number }} ptr
+ * @returns {Promise<import('@dotrino/store').ThreadEntry>}
  */
 export async function saveArchived ({ ecoId, cid, key = null, owner = null, createdAt = 0 }) {
   const s = await getStore()
@@ -111,6 +115,7 @@ export async function loadArchived () {
 /**
  * Quita el puntero (quien borra los bytes es el node, aparte).
  * @param {string} entryId
+ * @returns {Promise<void>}
  */
 export async function removeArchived (entryId) {
   const s = await getStore()
@@ -120,6 +125,7 @@ export async function removeArchived (entryId) {
 /**
  * Puntero a la copia pública de un eco (y su imagen) en mi node.
  * @param {{ ecoId: string, cid: string, owner: string, mediaCid?: string | null, expiresAt?: number }} ref
+ * @returns {Promise<import('@dotrino/store').ThreadEntry>}
  */
 export async function savePublicRef ({ ecoId, cid, owner, mediaCid = null, expiresAt = 0 }) {
   const s = await getStore()
@@ -135,7 +141,10 @@ export async function loadPublicRefs () {
   return /** @type {Promise<PublicRef[]>} */ (s.listThread(PUBLIC, { limit: 500 }).catch(() => []))
 }
 
-/** @param {string} entryId */
+/**
+ * @param {string} entryId
+ * @returns {Promise<void>}
+ */
 export async function removePublicRef (entryId) {
   const s = await getStore()
   await s.removeMessage(PUBLIC, entryId).catch(() => {})
@@ -144,6 +153,7 @@ export async function removePublicRef (entryId) {
 /**
  * Bandeja efímera: eventos de desconocidos avalados pendientes de aceptar.
  * @param {InboxItem} item
+ * @returns {Promise<void>}
  */
 export async function pushInbox (item) {
   const s = await getStore()
@@ -156,6 +166,7 @@ export async function loadInbox () {
   return /** @type {Promise<InboxItem[]>} */ (s.listThread(INBOX, { limit: 200 }).catch(() => []))
 }
 
+/** @returns {Promise<void>} */
 export async function clearInbox () {
   const s = await getStore()
   await s.removeThread(INBOX).catch(() => {})
@@ -164,6 +175,7 @@ export async function clearInbox () {
 /**
  * Mutear a un autor: borra su thread acumulado.
  * @param {string} pk
+ * @returns {Promise<void>}
  */
 export async function muteAuthor (pk) {
   const s = await getStore()

@@ -20,17 +20,31 @@
 import { buildUrl, parseRef } from '@dotrino/content-client'
 import { nodeSession } from '@dotrino/content-client/session'
 import { getIdentity } from './identity'
+/** @import { ContentClient } from '@dotrino/content-client' */
 /** @import { Eco } from '../types.js' */
 
 // El node de esta sesión (content-client/session): se intenta una vez; sin node, Eco sigue.
 const session = nodeSession(getIdentity)
 
-/** El node del usuario, o null si no tiene ninguno — que es lo normal y no es un error. */
+/**
+ * El node del usuario, o null si no tiene ninguno — que es lo normal y no es un error.
+ * @returns {Promise<ContentClient | null>}
+ */
 export const getContent = () => session.node()
-/** Vuelve a intentarlo (el usuario acaba de encender su node). */
+/**
+ * Vuelve a intentarlo (el usuario acaba de encender su node).
+ * @returns {Promise<ContentClient | null>}
+ */
 export const retry = () => session.retry()
-/** ¿Hay node? Sin efectos: para pintar el interruptor sin provocar una conexión. */
+/**
+ * ¿Hay node? Sin efectos: para pintar el interruptor sin provocar una conexión.
+ * @returns {boolean}
+ */
 export const hasNode = () => session.hasNode()
+/**
+ * Por qué no hay node, o null si no falló nada.
+ * @returns {string | null}
+ */
 export const contentError = () => session.lastError()
 
 /**

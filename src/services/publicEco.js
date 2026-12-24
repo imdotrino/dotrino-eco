@@ -35,7 +35,9 @@ export async function attachImage ({ cc, image, ttlMs = TTL_24H }) {
     throw Object.assign(new Error('images only (JPEG, PNG, GIF, WebP or AVIF)'), { code: 'bad-image' })
   }
   if (image.bytes.length > IMAGE_MAX_BYTES) {
-    throw Object.assign(new Error(`la imagen pesa ${Math.round(image.bytes.length / 1024)} KB y el máximo es ${IMAGE_MAX_BYTES / 1024} KB`), { code: 'too-large' })
+    const kb = Math.round(image.bytes.length / 1024)
+    const maxKb = IMAGE_MAX_BYTES / 1024
+    throw Object.assign(new Error(`image is ${kb} KB, the maximum is ${maxKb} KB`), { code: 'too-large', kb, maxKb })
   }
   const ref = await cc.put(image.bytes, { encrypt: false, acl: 'public', mime: image.mime, ttlMs })
   /** @type {Media} */

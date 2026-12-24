@@ -100,6 +100,16 @@
  * @property {{ app?: string, type?: string, refId?: string, eco?: Eco, author?: string } | null | undefined} payload
  * @property {string | null} fromPubkey
  *
+ * @typedef {object} ErrorCause  lo que se guarda de un error para contarlo
+ * @property {string} message
+ * @property {string} [code]
+ * @property {number} [kb]  lo que pesa la imagen (`too-large`)
+ * @property {number} [maxKb]
+ *
+ * @typedef {'image-no-node' | 'image-failed' | 'public-copy-failed' | 'keep-no-node' | 'keep-failed' | 'no-node' | 'owner-offline' | 'link-failed'} NodeNoticeKind
+ *
+ * @typedef {{ kind: NodeNoticeKind, cause: ErrorCause | null }} NodeNotice  algo de mi máquina falló; el texto, en `feed/notices.js`
+ *
  * @typedef {object} ImageInput  una imagen ya encogida para subirla (`shrinkImage`)
  * @property {Uint8Array} bytes
  * @property {string} mime

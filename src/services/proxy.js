@@ -39,7 +39,10 @@ async function ensureConnected () {
   return client
 }
 
-/** El cliente del proxio, conectado e identificado (para leer lo público del content). */
+/**
+ * El cliente del proxio, conectado e identificado (para leer lo público del content).
+ * @returns {Promise<WebSocketProxyClient>}
+ */
 export async function getClient () { return ensureConnected() }
 
 /**
@@ -52,7 +55,10 @@ export function onMessage (fn) {
   return () => handlers.delete(fn)
 }
 
-/** Activa Web Push del proxy (reusa el SW propio; requiere permiso concedido). */
+/**
+ * Activa Web Push del proxy (reusa el SW propio; requiere permiso concedido).
+ * @returns {Promise<true>}
+ */
 export async function enablePush () {
   const c = await ensureConnected()
   const id = await getIdentity()
@@ -62,7 +68,10 @@ export async function enablePush () {
   return true
 }
 
-/** Conecta e identifica de forma proactiva (para recibir aunque no publiques). */
+/**
+ * Conecta e identifica de forma proactiva (para recibir aunque no publiques).
+ * @returns {Promise<boolean>}  false si no se pudo
+ */
 export async function connect () {
   try { await ensureConnected(); return true } catch (e) {
     console.warn('[proxy] could not identify:', e instanceof Error ? e.message : e); return false
@@ -79,6 +88,7 @@ export async function connect () {
  * @param {string|string[]} toPubkey
  * @param {string | undefined} toEncPub  su pública de cifrado (`payload.encPub` del beacon)
  * @param {object} payload  { type:'eco-reply'|'eco-repost'|'eco-mention', eco, refId, ... }
+ * @returns {Promise<void>}
  */
 export async function sendEcoEvent (toPubkey, toEncPub, payload) {
   const c = await ensureConnected()

@@ -6,7 +6,12 @@
 // ecos sin imagen no cambia nada: `undefined` no aparece en JSON, así que la
 // firma de un eco viejo sigue cuadrando.
 
-/** @param {any} eco */
+/** @import { Eco } from '../types.js' */
+
+/**
+ * @param {Pick<Eco, 'id' | 'author' | 'authorName' | 'text' | 'links' | 'tags' | 'createdAt' | 'repostOf' | 'replyTo' | 'quoted' | 'media'>} eco
+ * @returns {string}
+ */
 export function canonical (eco) {
   return JSON.stringify({
     id: eco.id,

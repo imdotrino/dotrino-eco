@@ -4,6 +4,7 @@ import App from './App.vue'
 // La moneda de support ya no se importa aquí: la trae <dotrino-topbar> (§5/§6).
 import '@dotrino/profile'
 import '@dotrino/install'
+import '@dotrino/share'
 import { createBackNav } from '@dotrino/nav'
 import '@dotrino/theme/theme.css'
 import './style.css'

@@ -2,6 +2,7 @@
 import { ref, shallowRef, computed, onMounted, onBeforeUnmount, watch, watchEffect } from 'vue'
 import { useFeed } from './feed/feedStore'
 import { isAlive, expiresAtOf } from './feed/ranking'
+import { noticeText } from './feed/notices'
 import { createVaultProfileProvider } from '@dotrino/profile'
 import '@dotrino/topbar'
 import '@dotrino/notifications'
@@ -70,7 +71,7 @@ const T = {
     imgBad: 'Ese archivo no es una imagen.',
     mutedTitle: 'Silenciados', unmute: 'Quitar silencio', mute0: 'Silenciar',
     reputation: 'Reputación', affinity: 'Afinidad', theirEcos: 'Sus ecos', you2: 'Tú',
-    shareHeading: 'Compartir eco', copy: 'Copiar enlace', copied: '¡Enlace copiado!',
+    shareHeading: 'Compartir eco',
     replies: 'respuestas', thread: 'Conversación',
     notifications: 'Notificaciones', noNotifs: 'Sin notificaciones todavía.',
     notifReply: 'respondió a tu eco', notifRepost: 're-ecó tu eco',
@@ -102,11 +103,11 @@ const T = {
     keepHint: 'It stays on your own machine. Without this, the eco is gone in 24 hours.',
     keepLink: 'Copy the link to your copy',
     imgAdd: 'Add an image', imgRemove: 'Remove the image',
-    imgHint: 'The image is kept on your own machine and shows while it is on (or always, if you have a storage bucket). It is gone in 24 hours, like the eco.',
+    imgHint: 'The image is kept on your own machine and shows while it is on (or always, if you have your own online storage). It is gone in 24 hours, like the eco.',
     imgBad: 'That file is not an image.',
     mutedTitle: 'Muted', unmute: 'Unmute', mute0: 'Mute',
     reputation: 'Reputation', affinity: 'Affinity', theirEcos: 'Their ecos', you2: 'You',
-    shareHeading: 'Share eco', copy: 'Copy link', copied: 'Link copied!',
+    shareHeading: 'Share eco',
     replies: 'replies', thread: 'Thread',
     notifications: 'Notifications', noNotifs: 'No notifications yet.',
     notifReply: 'replied to your eco', notifRepost: 're-echoed your eco',
@@ -248,33 +249,15 @@ function startCompose (mode, eco, label) {
   setTimeout(() => composerEl.value?.focus(), 120)
 }
 function cancelCompose () { composeCtx.value = null }
-// Compartir: modal coherente con el set del Web Component de support
-// (WhatsApp / X / Facebook, mismos intents y colores; iconos SVG inline).
+// Compartir: el modal es <dotrino-share>, que recibe el enlace ya armado.
 const shareCtx = ref(/** @type {Eco | null} */ (null))
-const shareCopied = ref(false)
-/** @type {Record<string, string>} */
-const SHARE_ICONS = {
-  whatsapp: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M.057 24l1.687-6.163a11.867 11.867 0 0 1-1.587-5.946C.16 5.335 5.495 0 12.05 0a11.817 11.817 0 0 1 8.413 3.488 11.824 11.824 0 0 1 3.48 8.414c-.003 6.557-5.338 11.892-11.893 11.892a11.9 11.9 0 0 1-5.688-1.448L.057 24zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884a9.86 9.86 0 0 0 1.519 5.26l-.999 3.648 3.969-1.018zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/></svg>',
-  x: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>',
-  facebook: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>'
-}
 const SHARE_URL = 'https://eco.dotrino.com/'
 // El enlace de ESTE eco si lo tiene (mi copia guardada/pública, o la referencia que su
 // autor puso en el beacon); si no, la app a secas.
 /** @param {Eco} eco */
 const shareUrl = (eco) => feed.linkFor(eco.id) || SHARE_URL
 /** @param {Eco} eco */
-function shareTargets (eco) {
-  const u = encodeURIComponent(shareUrl(eco))
-  const text = encodeURIComponent(eco.text || 'Eco')
-  return [
-    { key: 'whatsapp', label: 'WhatsApp', color: '#25D366', href: `https://wa.me/?text=${text}%20${u}` },
-    { key: 'x', label: 'X', color: '#000000', href: `https://twitter.com/intent/tweet?url=${u}&text=${text}` },
-    { key: 'facebook', label: 'Facebook', color: '#1877F2', href: `https://www.facebook.com/sharer/sharer.php?u=${u}` }
-  ]
-}
-/** @param {Eco} eco */
-function doShare (eco) { shareCopied.value = false; shareCtx.value = eco }
+function doShare (eco) { shareCtx.value = eco }
 
 // Perfil de un autor (click en su nick). Datos del propio feed; mute/unmute acá.
 const profilePk = ref(/** @type {string | null} */ (null))
@@ -409,13 +392,6 @@ function toggleMuteProfile () {
   else { feed.mute(p.pk); profilePk.value = null }
 }
 /** @param {Eco} eco */
-async function copyShare (eco) {
-  try {
-    await navigator.clipboard.writeText((eco.text ? eco.text + ' ' : '') + shareUrl(eco))
-    shareCopied.value = true; setTimeout(() => { shareCopied.value = false }, 1600)
-  } catch (_) {}
-}
-/** @param {Eco} eco */
 function isExpired (eco) { return !isAlive(eco, now.value) }
 // Fecha y hora del post (en vez de "expira en 23h").
 /** @param {Eco} eco */
@@ -542,7 +518,7 @@ function ttlText (eco) {
     <!-- Guardar la copia falló: se dice, porque un "guardado" que no guardó es
          peor que no haberlo ofrecido. El eco sí se publicó. -->
     <div class="inbox-banner" v-if="feed.nodeError" data-testid="node-error">
-      <span>{{ feed.nodeError }}</span>
+      <span>{{ noticeText(feed.nodeError, lang) }}</span>
       <div class="spacer"></div>
       <button class="btn ghost" @click="feed.nodeError = null">{{ t.close }}</button>
     </div>
@@ -675,23 +651,10 @@ function ttlText (eco) {
     </div>
   </div>
 
-  <!-- Compartir: modal coherente con el set de support (WhatsApp/X/Facebook) -->
-  <div v-if="shareCtx" class="modal-back" @click.self="shareCtx = null">
-    <div class="modal">
-      <div class="modal-head">
-        <h3>{{ t.shareHeading }}</h3>
-        <button class="btn ghost" @click="shareCtx = null">{{ t.close }}</button>
-      </div>
-      <p class="compose-ctx-quote">{{ shareCtx.text }}</p>
-      <div class="share-list">
-        <a v-for="s in shareTargets(shareCtx)" :key="s.key" class="share-btn"
-           :style="{ background: s.color }" :href="s.href" target="_blank" rel="noopener"
-           :title="s.label" v-html="SHARE_ICONS[s.key]"></a>
-        <button class="share-btn copy" :title="t.copy" @click="copyShare(shareCtx)">🔗</button>
-      </div>
-      <p class="share-copied" :class="{ show: shareCopied }">{{ t.copied }}</p>
-    </div>
-  </div>
+  <!-- Compartir: el modal del ecosistema (QR, copiar y redes) -->
+  <dotrino-share v-if="shareCtx" data-testid="share" :lang="lang" :heading="t.shareHeading"
+    :url="shareUrl(shareCtx)" :text="shareCtx.text || 'Eco'" open
+    @cc-share-close="shareCtx = null"></dotrino-share>
 
   <!-- Prompt de nick: ninguna acción sin nombre -->
   <div v-if="nickPrompt" class="modal-back" @click.self="nickPrompt = false">
